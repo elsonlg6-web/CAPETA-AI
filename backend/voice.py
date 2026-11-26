@@ -1,26 +1,48 @@
+import base64
+from google import genai
+from google.genai import types
+import os
 
-VOICE_CONFIG = {
-    "provider": "gemini",
-    "male": {
-        "name": "Kore",
-        "gender": "male"
-    },
-    "female": {
-        "name": "Aoede",
-        "gender": "female"
-    },
-    "default": "Kore",
-    "language": "multilingual"
+MODEL_TTS = "gemini-3.8-flash-tts"
+
+VOICES = {
+    "male": "Puck",
+    "female": "Kore"
 }
 
-def get_voice_config(gender="male"):
-    if gender.lower() == "female":
-        return VOICE_CONFIG["female"]
+def generate_speech(text, gender="male"):
+    api_key = os.environ.get("GEMINI_API_KEY")
 
-    return VOICE_CONFIG["male"]
+    if not api_key:
+        raise RuntimeError("Chave Gemini não configurada.")
 
-def get_available_voices():
+    voice_name = VOICES.get(gender.lower(), VOICES["male"])
+    client = genai.Client(api_key=api_key)
+
+    response = client.models.generate_content(
+        model=MODEL_TTS,
+        contents=text,
+        config=types.GenerateContentConfig(
+            response_modalities=["AUDIO"],
+            speech_config=types.SpeechConfig(
+                voice_config=types.VoiceConfig(
+                    prebuilt_voice_config=types.PrebuiltVoiceConfig(
+                        voice_name=voice_name
+                    )
+                )
+            )
+        )
+    )
+
+    audio_part = response.candidates[0].content.parts[0]
+
+    if not audio_part.inline_data:
+        raise RuntimeError("O Gemini não devolveu áudio.")
+
+    audio_bytes = audio_part.inline_data.data
+
     return {
-        "male": VOICE_CONFIG["male"],
-        "female": VOICE_CONFIG["female"]
+        "audio": base64.b64encode(audio_bytes).decode("utf-8"),
+        "mime_type": audio_part.inline_data.mime_type,
+        "voice": voice_name
     }

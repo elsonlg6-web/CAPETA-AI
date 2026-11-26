@@ -160,3 +160,60 @@ footer {
         max-width: 95%;
     }
 }
+
+
+/* CONTROLOS DE VOZ CAPETA */
+
+.voice-controls {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 10px;
+    color: #c5c9d8;
+    font-size: 13px;
+}
+
+.voice-controls select {
+    background: #20243a;
+    color: white;
+    border: 1px solid #424765;
+    border-radius: 9px;
+    padding: 9px;
+}
+
+.voice-controls label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+#mic-button {
+    background: #303957;
+    min-width: 45px;
+}
+
+#mic-button:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+}
+
+.audio-button {
+    width: auto;
+    height: auto;
+    padding: 7px 12px;
+    margin: 5px 0 12px;
+    background: #303957;
+    font-size: 13px;
+    border-radius: 9px;
+}
+
+.audio-button:disabled {
+    opacity: 0.6;
+}
+
+@media (max-width: 600px) {
+    .voice-controls {
+        flex-wrap: wrap;
+    }
+}

@@ -24,9 +24,26 @@
             </div>
         </main>
 
-        <form id="chat-form">
+        
+    <div class="voice-controls">
+        <select id="voice-gender" aria-label="Escolher voz">
+            <option value="male">Voz masculina</option>
+            <option value="female">Voz feminina</option>
+        </select>
+
+        <label>
+            <input type="checkbox" id="auto-voice" checked>
+            Ler respostas
+        </label>
+    </div>
+
+    <form id="chat-form">
+
             <textarea id="message" placeholder="Escreve a tua mensagem..." rows="1"></textarea>
-            <button type="submit" id="send">➤</button>
+            
+    <button type="button" id="mic-button" title="Falar">🎙</button>
+    <button type="submit" id="send">➤</button>
+
         </form>
 
         <footer>CAPETA AI · Criado por Afonso Mendonça Filgueiro</footer>

@@ -14,6 +14,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE_DIR / "backend"))
 
 from intelligence import get_ai_response
+from voice import generate_speech
 
 DB_PATH = BASE_DIR / "storage" / "capeta_memory.db"
 FRONTEND_DIR = BASE_DIR / "frontend"
@@ -44,6 +45,10 @@ inicializar_memoria()
 class ChatRequest(BaseModel):
     message: str
     session_id: str = "default"
+
+class VoiceRequest(BaseModel):
+    text: str
+    gender: str = "male"
 
 def guardar_mensagem(session_id, role, content):
     with sqlite3.connect(DB_PATH) as conn:
@@ -94,6 +99,22 @@ def chat(request: ChatRequest):
     guardar_mensagem(request.session_id, "assistant", resposta)
 
     return {"response": resposta}
+
+
+
+@app.post("/api/voice")
+def voice(request: VoiceRequest):
+    texto = request.text.strip()
+
+    if not texto:
+        return {"error": "Não há texto para transformar em áudio."}
+
+    try:
+        return generate_speech(texto, request.gender)
+    except Exception as erro:
+        print("Erro na geração de voz:", erro)
+        from fastapi import HTTPException
+        raise HTTPException(status_code=502, detail="Não foi possível gerar o áudio.")
 
 @app.get("/")
 def inicio():
