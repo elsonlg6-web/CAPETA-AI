@@ -3,7 +3,7 @@ from google import genai
 from google.genai import types
 import os
 
-MODEL_TTS = "gemini-3.8-flash-tts"
+MODEL_TTS = "gemini-2.5-flash-preview-tts"
 
 VOICES = {
     "male": "Puck",
