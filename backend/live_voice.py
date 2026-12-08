@@ -1,4 +1,3 @@
-
 import os
 import asyncio
 
@@ -109,22 +108,18 @@ async def gerir_conversa_live(websocket: WebSocket):
                 asyncio.create_task(receber_audio())
             ]
 
-            concluidas, pendentes = await asyncio.wait(
-                tarefas,
-                return_when=asyncio.FIRST_COMPLETED
-            )
+            try:
+                await asyncio.gather(*tarefas)
 
-            for tarefa in concluidas:
-                if tarefa.exception():
-                    raise tarefa.exception()
+            finally:
+                for tarefa in tarefas:
+                    if not tarefa.done():
+                        tarefa.cancel()
 
-            for tarefa in pendentes:
-                tarefa.cancel()
-
-            await asyncio.gather(
-                *pendentes,
-                return_exceptions=True
-            )
+                await asyncio.gather(
+                    *tarefas,
+                    return_exceptions=True
+                )
 
     except WebSocketDisconnect:
         print("Utilizador desligou a conversa Live.")
