@@ -143,6 +143,7 @@ let liveSource = null;
 let liveActive = false;
 let fontesAudio = new Set();
 let proximoAudio = 0;
+let contadorAudioLive = 0;
 
 function limparAudio() {
     fontesAudio.forEach(fonte => {
@@ -283,7 +284,22 @@ async function iniciarLive() {
                         const entrada = e.inputBuffer.getChannelData(0);
                         const pcm = converterPCM(entrada, liveContext.sampleRate);
 
-                        liveSocket.send(pcm.buffer);
+                        if (pcm.length > 0) {
+                            contadorAudioLive++;
+
+                            if (contadorAudioLive === 1 || contadorAudioLive % 50 === 0) {
+                                console.log(
+                                    "CAPETA: blocos de áudio enviados:",
+                                    contadorAudioLive,
+                                    "| amostras:",
+                                    pcm.length,
+                                    "| frequência:",
+                                    liveContext.sampleRate
+                                );
+                            }
+
+                            liveSocket.send(pcm.buffer);
+                        }
                     };
 
                     liveSource.connect(liveProcessor);

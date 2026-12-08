@@ -73,6 +73,8 @@ async def gerir_conversa_live(websocket: WebSocket):
                         )
 
             async def receber_audio():
+                contador_blocos = 0
+
                 async for resposta in sessao.receive():
                     conteudo = resposta.server_content
 
@@ -85,6 +87,16 @@ async def gerir_conversa_live(websocket: WebSocket):
                     if conteudo.model_turn:
                         for parte in conteudo.model_turn.parts:
                             if parte.inline_data:
+                                contador_blocos += 1
+
+                                if contador_blocos <= 5 or contador_blocos % 50 == 0:
+                                    print(
+                                        "ÁUDIO GEMINI:",
+                                        "bloco:", contador_blocos,
+                                        "| formato:", parte.inline_data.mime_type,
+                                        "| bytes:", len(parte.inline_data.data)
+                                    )
+
                                 await websocket.send_bytes(
                                     parte.inline_data.data
                                 )
