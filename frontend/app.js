@@ -132,56 +132,194 @@ form.addEventListener("submit", async (event) => {
     }
 });
 
-// Reconhecimento de voz do navegador
-const SpeechRecognition =
-    window.SpeechRecognition || window.webkitSpeechRecognition;
 
-if (SpeechRecognition) {
-    const reconhecimento = new SpeechRecognition();
-    reconhecimento.lang = "pt-AO";
-    reconhecimento.continuous = false;
-    reconhecimento.interimResults = true;
+// CONVERSA EM TEMPO REAL - CAPETA LIVE
 
-    let aGravar = false;
+let liveSocket = null;
+let liveStream = null;
+let liveContext = null;
+let liveProcessor = null;
+let liveSource = null;
+let liveActive = false;
+let fontesAudio = new Set();
+let proximoAudio = 0;
 
-    micButton.addEventListener("click", () => {
-        if (aGravar) {
-            reconhecimento.stop();
-            return;
-        }
-
-        reconhecimento.lang = "pt-AO";
-        aGravar = true;
-        micButton.textContent = "⏹";
-        reconhecimento.start();
+function limparAudio() {
+    fontesAudio.forEach(fonte => {
+        try { fonte.stop(); } catch(e) {}
     });
-
-    reconhecimento.onresult = (event) => {
-        let texto = "";
-
-        for (let i = event.resultIndex; i < event.results.length; i++) {
-            texto += event.results[i][0].transcript;
-        }
-
-        messageInput.value = texto;
-    };
-
-    reconhecimento.onend = () => {
-        aGravar = false;
-        micButton.textContent = "🎙";
-
-        if (messageInput.value.trim()) {
-            form.requestSubmit();
-        }
-    };
-
-    reconhecimento.onerror = (event) => {
-        console.error("Erro no microfone:", event.error);
-        aGravar = false;
-        micButton.textContent = "🎙";
-    };
-
-} else {
-    micButton.disabled = true;
-    micButton.title = "Este navegador não suporta reconhecimento de voz.";
+    fontesAudio.clear();
+    proximoAudio = liveContext ? liveContext.currentTime : 0;
 }
+
+function reproduzirAudio(dados) {
+    if (!liveContext) return;
+
+    const pcm = new Int16Array(dados);
+    const buffer = liveContext.createBuffer(
+        1, pcm.length, 24000
+    );
+
+    const canal = buffer.getChannelData(0);
+
+    for (let i = 0; i < pcm.length; i++) {
+        canal[i] = pcm[i] / 32768;
+    }
+
+    const fonte = liveContext.createBufferSource();
+    fonte.buffer = buffer;
+    fonte.connect(liveContext.destination);
+
+    fonte.onended = () => fontesAudio.delete(fonte);
+
+    const inicio = Math.max(
+        proximoAudio,
+        liveContext.currentTime
+    );
+
+    fonte.start(inicio);
+    proximoAudio = inicio + buffer.duration;
+    fontesAudio.add(fonte);
+}
+
+function converterPCM(audio, frequencia) {
+    const proporcao = frequencia / 16000;
+    const tamanho = Math.floor(audio.length / proporcao);
+    const resultado = new Int16Array(tamanho);
+
+    for (let i = 0; i < tamanho; i++) {
+        const posicao = i * proporcao;
+        const a = Math.floor(posicao);
+        const b = Math.min(a + 1, audio.length - 1);
+        const fracao = posicao - a;
+        const valor = audio[a] * (1 - fracao) + audio[b] * fracao;
+
+        resultado[i] = Math.max(
+            -32768,
+            Math.min(32767, valor < 0 ? valor * 32768 : valor * 32767)
+        );
+    }
+
+    return resultado;
+}
+
+async function pararLive() {
+    liveActive = false;
+
+    if (liveProcessor) liveProcessor.disconnect();
+    if (liveSource) liveSource.disconnect();
+
+    if (liveStream) {
+        liveStream.getTracks().forEach(t => t.stop());
+    }
+
+    if (liveSocket && liveSocket.readyState < 2) {
+        liveSocket.close();
+    }
+
+    limparAudio();
+
+    if (liveContext && liveContext.state !== "closed") {
+        await liveContext.close();
+    }
+
+    liveSocket = null;
+    liveStream = null;
+    liveContext = null;
+    liveProcessor = null;
+    liveSource = null;
+
+    micButton.textContent = "🎙";
+    micButton.disabled = false;
+}
+
+async function iniciarLive() {
+    if (liveActive) {
+        await pararLive();
+        return;
+    }
+
+    try {
+        micButton.disabled = true;
+        micButton.textContent = "A ligar...";
+
+        liveContext = new (
+            window.AudioContext || window.webkitAudioContext
+        )();
+
+        await liveContext.resume();
+
+        liveStream = await navigator.mediaDevices.getUserMedia({
+            audio: {
+                channelCount: 1,
+                echoCancellation: true,
+                noiseSuppression: true,
+                autoGainControl: true
+            }
+        });
+
+        const protocolo = location.protocol === "https:" ? "wss:" : "ws:";
+        const endereco = `${protocolo}//${location.host}/ws/live?gender=${encodeURIComponent(voiceGender.value)}`;
+
+        liveSocket = new WebSocket(endereco);
+        liveSocket.binaryType = "arraybuffer";
+
+        liveSocket.onmessage = async (evento) => {
+            if (typeof evento.data === "string") {
+                if (evento.data === "READY") {
+                    liveActive = true;
+                    micButton.disabled = false;
+                    micButton.textContent = "⏹";
+
+                    liveSource = liveContext.createMediaStreamSource(liveStream);
+                    liveProcessor = liveContext.createScriptProcessor(4096, 1, 1);
+
+                    const silencioso = liveContext.createGain();
+                    silencioso.gain.value = 0;
+
+                    liveProcessor.onaudioprocess = (e) => {
+                        if (!liveActive || liveSocket.readyState !== WebSocket.OPEN) return;
+
+                        const entrada = e.inputBuffer.getChannelData(0);
+                        const pcm = converterPCM(entrada, liveContext.sampleRate);
+
+                        liveSocket.send(pcm.buffer);
+                    };
+
+                    liveSource.connect(liveProcessor);
+                    liveProcessor.connect(silencioso);
+                    silencioso.connect(liveContext.destination);
+
+                    adicionarMensagem("CAPETA está a ouvir. Podes falar.", "assistant");
+                }
+
+                if (evento.data === "INTERRUPTED") {
+                    limparAudio();
+                }
+
+                if (evento.data.startsWith("ERROR:")) {
+                    adicionarMensagem(evento.data, "assistant");
+                    await pararLive();
+                }
+            } else {
+                reproduzirAudio(evento.data);
+            }
+        };
+
+        liveSocket.onclose = async () => {
+            if (liveActive) await pararLive();
+        };
+
+        liveSocket.onerror = () => {
+            adicionarMensagem("Falha na ligação de voz.", "assistant");
+            pararLive();
+        };
+
+    } catch (erro) {
+        console.error("Erro CAPETA Live:", erro);
+        adicionarMensagem("Não foi possível iniciar o microfone: " + erro.message, "assistant");
+        await pararLive();
+    }
+}
+
+micButton.addEventListener("click", iniciarLive);

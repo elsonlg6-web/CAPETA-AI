@@ -4,7 +4,7 @@ import sys
 import sqlite3
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from fastapi.staticfiles import StaticFiles
@@ -15,6 +15,7 @@ sys.path.insert(0, str(BASE_DIR / "backend"))
 
 from intelligence import get_ai_response
 from voice import generate_speech
+from live_voice import gerir_conversa_live
 
 DB_PATH = BASE_DIR / "storage" / "capeta_memory.db"
 FRONTEND_DIR = BASE_DIR / "frontend"
@@ -131,3 +132,9 @@ if FRONTEND_DIR.exists():
         StaticFiles(directory=str(FRONTEND_DIR)),
         name="static"
     )
+
+
+
+@app.websocket("/ws/live")
+async def websocket_live(websocket: WebSocket):
+    await gerir_conversa_live(websocket)
